@@ -33,7 +33,8 @@ Entries are in reading order: by chapter position in book.render, then by number
 
 For a book the files are written at the project root, next to the registry, and
 each link is the project-relative source path of its chapter ("/part/ch.md#id").
-Include a list in any page with {{< include /list-of-<name>.qmd >}}.
+A book page shows a list with the div `::: {.listof list="<name>"} :::`; see the
+note in Pandoc_makeListof for why an include of the file does not work there.
 ]]--
 
 uti = require "cnb-utilities"
@@ -84,7 +85,7 @@ local function entry(id, info)
     ifelse(title == "", "", ": " .. title) .. "\\Pageref{" .. id .. "}\n"
 end
 
-local function Pandoc_makeListof(doc)
+local function collectlists()
   local lists = {}
   for id, info in pairs(cnbx.xref) do
     if type(info) == "table" then
@@ -95,15 +96,37 @@ local function Pandoc_makeListof(doc)
     end
   end
 
+  for _, entries in pairs(lists) do table.sort(entries, before) end
+  return lists
+end
+
+local function listmarkdown(entries)
+  local parts = { "`\\providecommand{\\Pageref}[1]{\\hfill p.\\pageref{#1}}`{=latex}\n" }
+  for _, e in ipairs(entries or {}) do table.insert(parts, entry(e.id, e.info)) end
+  return table.concat(parts)
+end
+
+local function Pandoc_makeListof(doc)
+  local lists = collectlists()
+
+  -- A div `::: {.listof list="name"} :::` is replaced by that list. Quarto expands
+  -- every include before it renders the first chapter, so a list file cannot be
+  -- included by the render that writes it; this div is expanded when its own page
+  -- is filtered, from the registry as the chapters before it left it.
+  doc = doc:walk {
+    Div = function(div)
+      if div.classes:includes("listof") and div.attributes.list then
+        return pandoc.read(listmarkdown(lists[div.attributes.list]), "markdown").blocks
+      end
+    end
+  }
+
   for name, entries in pairs(lists) do
-    table.sort(entries, before)
-    local parts = { "`\\providecommand{\\Pageref}[1]{\\hfill p.\\pageref{#1}}`{=latex}\n" }
-    for _, e in ipairs(entries) do table.insert(parts, entry(e.id, e.info)) end
     local filename = "list-of-" .. name .. ".qmd"
     if cnbx.isbook then filename = pandoc.path.join({ cnbx.projectdir, filename }) end
     local file = io.open(filename, "w")
     if file then
-      file:write(table.concat(parts))
+      file:write(listmarkdown(entries))
       file:close()
     else
       uti.warning("cannot write to file " .. filename)
