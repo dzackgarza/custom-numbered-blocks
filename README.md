@@ -167,6 +167,10 @@ custom-numbered-blocks
       listin: [examples, allthingsmath] 
 ```
 
+A single block can join a further list with the div attribute `listin="name"`.
+
+Every render rewrites each list whole from the cross-reference registry, in reading order (chapter position in the book, then block number). In a book the list files are written at the project root, their links name each chapter's project-relative source path, and a page shows a list with `{{< include /list-of-allthingsmath.qmd >}}`. A page that includes a list must come after the chapters it lists in `book.chapters`, so that a full render has registered their blocks first.
+
 ### Controlling numbering depth
 Use the `crossref.chapters` key to turn off numbering by Chapter (books) or by Level 1 heading (other documents). 
 

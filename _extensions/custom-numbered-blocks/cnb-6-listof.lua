@@ -22,82 +22,98 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]]--
 
+--[[
+Writes one file `list-of-<name>.qmd` for every list named by a `listin` key.
+
+The lists are generated from the registry (cnbx.xref), not appended chapter by
+chapter. For a book the registry holds every chapter's blocks, and the rendered
+chapter's own entries were replaced from its divs, so every render rewrites each
+list whole: rendering a single chapter, or rendering it twice, gives the same list.
+Entries are in reading order: by chapter position in book.render, then by number.
+
+For a book the files are written at the project root, next to the registry, and
+each link is the project-relative source path of its chapter ("/part/ch.md#id").
+Include a list in any page with {{< include /list-of-<name>.qmd >}}.
+]]--
+
 uti = require "cnb-utilities"
 
 local ifelse = uti.ifelse
 
---- keep the pageref thing because one would not like to edit the list twice, for html and pdf
-
---- init a list of stuff
---- @param stuff string
-local initListOfX = function(stuff)
-  local stff = pandoc.utils.stringify(stuff)
-  result = {
-    file = "list-of-"..stff..".qmd",
-    contents = ifelse(cnbx.isfirstfile, 
-       "`\\providecommand{\\Pageref}[1]{\\hfill p.\\pageref{#1}}`{=latex}\n", "")
-  }
-  return result
+-- "12.3.4" -> {12, 3, 4}, compared entry by entry
+local function numberkey(s)
+  local key = {}
+  for n in tostring(s or ""):gmatch("%d+") do table.insert(key, tonumber(n)) end
+  return key
 end
 
---- make entry in list for one div  
-local makeEntry = function(blinfo)
-  local tt = uti.tt_from_blinfo(blinfo)
-  return ("\n [**"..tt.typlabelTag.."**](" .. tt.link ..")" ..
-                      ifelse(tt.mdtitle=="","",": "..tt.mdtitle) .. "\\Pageref{".. tt.id .."}\n")
-end
-
-
--- going through all cnb-divs
-local filterdiv = {traverse="topdown"}
-
-filterdiv.Div = function(div)
-  local cls, id, listin, clistin, thelist, entry
-  cls = cnbx.is_cunumblo(div)
-  if cls ~= nil then
-    id = div.identifier
-    cls = cnbx.xref[id].cnbclass
-    listin = {div.attributes.listin}
-    clistin = cnbx.classDefaults[cls].listin
-    listin = uti.mergeStringLists(clistin, listin)
-    entry = makeEntry(cnbx.xref[id])
-    for _, listid in ipairs(listin) do
-      --print(listid)
-      thelist = cnbx.lists[listid]
-      if not thelist  then 
-        --print(type(thelist).." add list "..listid)  
-        thelist = initListOfX(listid)
-        cnbx.lists[listid] = thelist
-      --else print(type(thelist))
-       end
-        thelist.contents = thelist.contents .. entry
-    end
+local function keyless(a, b)
+  for i = 1, math.max(#a, #b) do
+    local x, y = a[i] or -1, b[i] or -1
+    if x ~= y then return x < y end
   end
-  return(div)
+  return false
 end
 
+local function chapterpos(info)
+  if cnbx.chapterorder and info.file then
+    return cnbx.chapterorder[info.file] or math.huge
+  end
+  return 0
+end
+
+local function before(a, b)
+  local pa, pb = chapterpos(a.info), chapterpos(b.info)
+  if pa ~= pb then return pa < pb end
+  local ka, kb = numberkey(a.info.refnumber), numberkey(b.info.refnumber)
+  if keyless(ka, kb) or keyless(kb, ka) then return keyless(ka, kb) end
+  return a.id < b.id
+end
+
+local function link(id, info)
+  if cnbx.isbook and info.src then return "/" .. info.src .. "#" .. id end
+  return "#" .. id
+end
+
+local function entry(id, info)
+  local label = info.reflabel or info.label or ""
+  local number = tostring(info.refnumber or "")
+  local tag = label .. ifelse(number == "", "", " " .. number)
+  local title = info.mdtitle or info.md or ""
+  return "\n [**" .. tag .. "**](" .. link(id, info) .. ")" ..
+    ifelse(title == "", "", ": " .. title) .. "\\Pageref{" .. id .. "}\n"
+end
 
 local function Pandoc_makeListof(doc)
-  
-  local lstfilemode = ifelse(cnbx.isfirstfile, "w", "a")
-
-  --- write to file ---
-  for _, lst in pairs(cnbx.lists) do
-    if lst.file ~= nil then 
-      local file = io.open(lst.file, lstfilemode)
-      if file then 
-        file:write(lst.contents) 
-        file:close()
-      else uti.warning("cannot write to file "..lst.file)  
-      end  
-    end  
+  local lists = {}
+  for id, info in pairs(cnbx.xref) do
+    if type(info) == "table" then
+      for _, name in ipairs(info.listin or {}) do
+        lists[name] = lists[name] or {}
+        table.insert(lists[name], { id = id, info = info })
+      end
+    end
   end
 
-  return(doc)
+  for name, entries in pairs(lists) do
+    table.sort(entries, before)
+    local parts = { "`\\providecommand{\\Pageref}[1]{\\hfill p.\\pageref{#1}}`{=latex}\n" }
+    for _, e in ipairs(entries) do table.insert(parts, entry(e.id, e.info)) end
+    local filename = "list-of-" .. name .. ".qmd"
+    if cnbx.isbook then filename = pandoc.path.join({ cnbx.projectdir, filename }) end
+    local file = io.open(filename, "w")
+    if file then
+      file:write(table.concat(parts))
+      file:close()
+    else
+      uti.warning("cannot write to file " .. filename)
+    end
+  end
+
+  return doc
 end
 
 
-return{
-  Div = filterdiv.Div,
+return {
   Pandoc = Pandoc_makeListof
 }
