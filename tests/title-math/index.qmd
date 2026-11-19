@@ -1,0 +1,7 @@
+---
+title: titles
+---
+
+::: {.theorem #thm:a title="Diagrams on the line $r + a = 22$"}
+Body.
+:::

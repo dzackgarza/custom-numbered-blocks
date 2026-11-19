@@ -1,0 +1,7 @@
+project:
+  type: default
+filters:
+  - custom-numbered-blocks
+custom-numbered-blocks:
+  classes:
+    theorem: {}
