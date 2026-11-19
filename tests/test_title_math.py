@@ -20,6 +20,7 @@ def test_title_attribute_math_renders_as_math(tmp_path):
     subprocess.run(["uvx", "--from", "quarto-cli", "quarto", "render", "index.qmd", "--to", "html"],
                    cwd=project, check=True, capture_output=True, timeout=300)
     html = (project / "index.html").read_text()
-    title = html[html.index("Diagrams on the line"):][:200]
+    summary = html[html.index("<summary>"):]
+    title = summary[:summary.index("</summary>")]
     assert "$r + a = 22$" not in title
     assert '<span class="math inline">\\(r + a = 22\\)</span>' in title
