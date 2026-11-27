@@ -9,3 +9,7 @@ Body.
 ::: {.theorem #thm:b title="(W) is the coarsening half of the dichotomy"}
 Body.
 :::
+
+::: {.theorem #thm:c title="1. A numbered title with *emphasis*"}
+Body.
+:::

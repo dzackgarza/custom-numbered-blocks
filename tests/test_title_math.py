@@ -25,3 +25,4 @@ def test_title_attribute_math_renders_as_math(tmp_path):
     assert "$r + a = 22$" not in title
     assert '<span class="math inline">\\(r + a = 22\\)</span>' in title
     assert "(W) is the coarsening half of the dichotomy" in html
+    assert "1. A numbered title with <em>emphasis</em>" in html
