@@ -24,3 +24,4 @@ def test_title_attribute_math_renders_as_math(tmp_path):
     title = summary[:summary.index("</summary>")]
     assert "$r + a = 22$" not in title
     assert '<span class="math inline">\\(r + a = 22\\)</span>' in title
+    assert "(W) is the coarsening half of the dichotomy" in html
